@@ -271,4 +271,47 @@ class PetControllerTests {
 
 	}
 
+	@Nested
+	class ExceptionalFlows {
+
+		@Test
+		void ownerNotFoundOnCreationForm() {
+			given(owners.findById(99)).willReturn(Optional.empty());
+			org.assertj.core.api.Assertions
+				.assertThatThrownBy(() -> mockMvc.perform(get("/owners/{ownerId}/pets/new", 99)))
+				.hasRootCauseInstanceOf(IllegalArgumentException.class);
+		}
+
+		@Test
+		void ownerNotFoundOnUpdateForm() {
+			given(owners.findById(99)).willReturn(Optional.empty());
+			org.assertj.core.api.Assertions
+				.assertThatThrownBy(() -> mockMvc.perform(get("/owners/{ownerId}/pets/{petId}/edit", 99, TEST_PET_ID)))
+				.hasRootCauseInstanceOf(IllegalArgumentException.class);
+		}
+
+		@Test
+		void unrelatedDataIntegrityViolationOnCreateIsRethrown() {
+			given(owners.saveAndFlush(any(Owner.class))).willThrow(new DataIntegrityViolationException("other"));
+			org.assertj.core.api.Assertions
+				.assertThatThrownBy(
+						() -> mockMvc.perform(post("/owners/{ownerId}/pets/new", TEST_OWNER_ID).param("name", "Betty")
+							.param("type", "hamster")
+							.param("birthDate", "2015-02-12")))
+				.hasRootCauseInstanceOf(DataIntegrityViolationException.class);
+		}
+
+		@Test
+		void unrelatedDataIntegrityViolationOnUpdateIsRethrown() {
+			given(owners.saveAndFlush(any(Owner.class))).willThrow(new DataIntegrityViolationException("other"));
+			org.assertj.core.api.Assertions
+				.assertThatThrownBy(() -> mockMvc.perform(
+						post("/owners/{ownerId}/pets/{petId}/edit", TEST_OWNER_ID, TEST_PET_ID).param("name", "Betty")
+							.param("type", "hamster")
+							.param("birthDate", "2015-02-12")))
+				.hasRootCauseInstanceOf(DataIntegrityViolationException.class);
+		}
+
+	}
+
 }
