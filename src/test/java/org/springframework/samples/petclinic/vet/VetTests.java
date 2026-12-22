@@ -25,6 +25,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class VetTests {
 
+	private Specialty specialty(int id, String name) {
+		Specialty specialty = new Specialty();
+		specialty.setId(id);
+		specialty.setName(name);
+		return specialty;
+	}
+
 	@Test
 	void serialization() {
 		Vet vet = new Vet();
@@ -36,6 +43,55 @@ class VetTests {
 		assertThat(other.getFirstName()).isEqualTo(vet.getFirstName());
 		assertThat(other.getLastName()).isEqualTo(vet.getLastName());
 		assertThat(other.getId()).isEqualTo(vet.getId());
+	}
+
+	@Test
+	void newVetHasNoSpecialties() {
+		Vet vet = new Vet();
+
+		assertThat(vet.getSpecialties()).isEmpty();
+		assertThat(vet.getNrOfSpecialties()).isZero();
+	}
+
+	@Test
+	void getSpecialtiesInternalInitializesEmptySetOnce() {
+		Vet vet = new Vet();
+
+		assertThat(vet.getSpecialtiesInternal()).isEmpty();
+		assertThat(vet.getSpecialtiesInternal()).isSameAs(vet.getSpecialtiesInternal());
+	}
+
+	@Test
+	void addSpecialtyIncreasesCount() {
+		Vet vet = new Vet();
+
+		vet.addSpecialty(specialty(1, "radiology"));
+
+		assertThat(vet.getNrOfSpecialties()).isEqualTo(1);
+		assertThat(vet.getSpecialties()).extracting(Specialty::getName).containsExactly("radiology");
+	}
+
+	@Test
+	void addSpecialtyIgnoresSameInstanceAddedTwice() {
+		Vet vet = new Vet();
+		Specialty radiology = specialty(1, "radiology");
+
+		vet.addSpecialty(radiology);
+		vet.addSpecialty(radiology);
+
+		assertThat(vet.getNrOfSpecialties()).isEqualTo(1);
+	}
+
+	@Test
+	void getSpecialtiesReturnsListSortedByName() {
+		Vet vet = new Vet();
+		vet.addSpecialty(specialty(3, "surgery"));
+		vet.addSpecialty(specialty(1, "dentistry"));
+		vet.addSpecialty(specialty(2, "radiology"));
+
+		assertThat(vet.getSpecialties()).extracting(Specialty::getName)
+			.containsExactly("dentistry", "radiology", "surgery");
+		assertThat(vet.getNrOfSpecialties()).isEqualTo(3);
 	}
 
 }
