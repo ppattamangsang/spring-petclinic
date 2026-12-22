@@ -33,6 +33,15 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import java.util.List;
 
+import org.junit.jupiter.api.Nested;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -106,6 +115,110 @@ class VetControllerTests {
 			.andExpect(status().isOk());
 		actions.andExpect(content().contentType(MediaType.APPLICATION_JSON))
 			.andExpect(jsonPath("$.vetList[0].id").value(1));
+	}
+
+	@Nested
+	class PlainUnitTests {
+
+		private VetRepository repository;
+
+		private VetController controller;
+
+		@BeforeEach
+		void init() {
+			repository = Mockito.mock(VetRepository.class);
+			controller = new VetController(repository);
+		}
+
+		@Test
+		void showVetListReturnsViewWithPaginationModel() {
+			List<Vet> list = List.of(james());
+			Page<Vet> page = new PageImpl<>(list, PageRequest.of(0, 5), 1);
+			given(repository.findAll(any(Pageable.class))).willReturn(page);
+			ExtendedModelMap model = new ExtendedModelMap();
+			RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
+
+			String view = controller.showVetList(1, model, redirect);
+
+			assertThat(view).isEqualTo("vets/vetList");
+			assertThat(model.getAttribute("currentPage")).isEqualTo(1);
+			assertThat(model.getAttribute("totalPages")).isEqualTo(1);
+			assertThat(model.getAttribute("totalItems")).isEqualTo(1L);
+			assertThat(model.getAttribute("listVets")).isEqualTo(list);
+			assertThat(redirect.asMap()).isEmpty();
+		}
+
+		@Test
+		void showVetListWithNoVetsStillShowsFirstPage() {
+			Page<Vet> page = new PageImpl<>(List.of(), PageRequest.of(0, 5), 0);
+			given(repository.findAll(any(Pageable.class))).willReturn(page);
+			ExtendedModelMap model = new ExtendedModelMap();
+			RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
+
+			String view = controller.showVetList(1, model, redirect);
+
+			assertThat(view).isEqualTo("vets/vetList");
+			assertThat(model.getAttribute("totalPages")).isEqualTo(0);
+			assertThat(model.getAttribute("totalItems")).isEqualTo(0L);
+		}
+
+		@Test
+		void showVetListRedirectsWhenPageBelowOne() {
+			Page<Vet> page = new PageImpl<>(List.of(james()), PageRequest.of(0, 5), 1);
+			given(repository.findAll(any(Pageable.class))).willReturn(page);
+			ExtendedModelMap model = new ExtendedModelMap();
+			RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
+
+			String view = controller.showVetList(0, model, redirect);
+
+			assertThat(view).isEqualTo("redirect:/vets.html");
+			assertThat(redirect.asMap()).containsEntry("page", "1");
+			assertThat(model.asMap()).isEmpty();
+			ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+			Mockito.verify(repository).findAll(captor.capture());
+			assertThat(captor.getValue().getPageNumber()).isEqualTo(0);
+			assertThat(captor.getValue().getPageSize()).isEqualTo(5);
+		}
+
+		@Test
+		void showVetListRedirectsWhenPageAboveTotal() {
+			Page<Vet> page = new PageImpl<>(List.of(james()), PageRequest.of(0, 5), 1);
+			given(repository.findAll(any(Pageable.class))).willReturn(page);
+			ExtendedModelMap model = new ExtendedModelMap();
+			RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
+
+			String view = controller.showVetList(2, model, redirect);
+
+			assertThat(view).isEqualTo("redirect:/vets.html");
+			assertThat(redirect.asMap()).containsEntry("page", "1");
+			ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+			Mockito.verify(repository).findAll(captor.capture());
+			assertThat(captor.getValue().getPageNumber()).isEqualTo(1);
+		}
+
+		@Test
+		void showVetListRedirectsWhenPageNegative() {
+			Page<Vet> page = new PageImpl<>(List.of(james()), PageRequest.of(0, 5), 1);
+			given(repository.findAll(any(Pageable.class))).willReturn(page);
+			RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
+
+			String view = controller.showVetList(-3, new ExtendedModelMap(), redirect);
+
+			assertThat(view).isEqualTo("redirect:/vets.html");
+			assertThat(redirect.asMap()).containsEntry("page", "1");
+		}
+
+		@Test
+		void showResourcesVetListWrapsAllVets() {
+			given(repository.findAll()).willReturn(List.of(james(), helen()));
+
+			Vets result = controller.showResourcesVetList();
+
+			assertThat(result.getVetList()).hasSize(2);
+			assertThat(result.getVetList().get(0).getLastName()).isEqualTo("Carter");
+			assertThat(result.getVetList().get(1).getLastName()).isEqualTo("Leary");
+		}
+
 	}
 
 }
